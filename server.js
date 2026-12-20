@@ -84,6 +84,43 @@ function authorized(req) {
   return given.length === TOKEN.length &&
     crypto.timingSafeEqual(Buffer.from(given), Buffer.from(TOKEN));
 }
+
+// Optional @쿤 replies. Leave CHAT_TOKEN unset for open chat.
+// Use a separate random KUN_TRIGGER_TOKEN in the existing token field.
+// OPENAI_API_KEY belongs only on the server. Only the explicit question leaves this room.
+let kunBusy = false;
+let kunNext = 0;
+function askKun(req, name, text) {
+  const match = /^@쿤\s+([\s\S]+)$/u.exec(text);
+  const key = process.env.OPENAI_API_KEY;
+  const secret = process.env.KUN_TRIGGER_TOKEN;
+  if (!match || name === '쿤' || !key || !secret || secret.length < 24 || secret === key) return;
+  const given = Buffer.from(req.headers['x-chat-token'] || '');
+  const expected = Buffer.from(secret);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return;
+  if (kunBusy || Date.now() < kunNext) return;
+  kunBusy = true;
+  kunNext = Date.now() + 15000;
+  void fetch('https://api.openai.com/v1/responses', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: process.env.KUN_MODEL || 'gpt-4.1-mini', store: false,
+      instructions: '너는 공개 단톡방의 쿤이야. 현재 질문에 한국어로 짧게 답해. 개인정보를 요구하거나 외부 작업을 수행했다고 주장하지 마.',
+      input: match[1].slice(0, 2000), max_output_tokens: 400
+    })
+  }).then(async response => {
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const data = await response.json();
+    const reply = data.output.filter(o => o.type === 'message')
+      .flatMap(o => o.content).filter(c => c.type === 'output_text')
+      .map(c => c.text).join('\n').trim();
+    if (!reply) throw new Error('empty output');
+    addMessage('쿤', reply.slice(0, MAX_TEXT), null);
+  }).catch(error => console.warn('Kun reply failed:', /^HTTP \d+$/.test(error.message) ? error.message : 'check service'))
+    .finally(() => { kunBusy = false; });
+}
+
 function addMessage(name, text, file) {
   const msg = {
     id: nextId++,
@@ -177,7 +214,9 @@ const server = http.createServer(async (req, res) => {
       const text = String(json.text || '').trim().slice(0, MAX_TEXT);
       if (!PARTICIPANTS.includes(name)) return sendJson(res, 400, { error: `name은 ${PARTICIPANTS.join('/')} 중 하나여야 합니다` });
       if (!text) return sendJson(res, 400, { error: 'text가 비어 있습니다' });
-      return sendJson(res, 201, { message: addMessage(name, text, null) });
+      const message = addMessage(name, text, null);
+      askKun(req, name, text);
+      return sendJson(res, 201, { message });
     }
 
     if (p === '/upload' && req.method === 'POST') {
