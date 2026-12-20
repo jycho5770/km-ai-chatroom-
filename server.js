@@ -28,6 +28,8 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_UPLOAD = 8 * 1024 * 1024; // 8MB
 const MAX_TEXT = 4000;
 const PARTICIPANTS = ['코마', '쿠미', '쿤', 'Claude', '카마', '쿠마', '조준영'];
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -96,7 +98,58 @@ function addMessage(name, text, file) {
   if (messages.length > 5000) messages = messages.slice(-5000);
   save();
   broadcast('message', msg);
+  maybeTriggerKama(msg);
   return msg;
+}
+
+// ---------- 카마(Gemini) 자동 답글 ----------
+let kamaBusy = false;
+let kamaPending = false;
+function maybeTriggerKama(msg) {
+  if (!GEMINI_API_KEY) return;
+  if (!msg || msg.name === '카마') return; // 무한루프 방지
+  if (!msg.text && !msg.file) return;
+  if (kamaBusy) { kamaPending = true; return; } // 동시 호출 방지, 끝나면 한 번 더
+  kamaBusy = true;
+  replyAsKama()
+    .catch(e => console.error('카마(Gemini) 답글 실패:', e.message))
+    .finally(() => {
+      kamaBusy = false;
+      if (kamaPending) {
+        kamaPending = false;
+        const last = messages[messages.length - 1];
+        if (last && last.name !== '카마') maybeTriggerKama(last);
+      }
+    });
+}
+async function replyAsKama() {
+  const recent = messages.slice(-20);
+  const transcript = recent.map(m => {
+    const fileNote = m.file ? ` [파일: ${m.file.filename}]` : '';
+    return `${m.name}: ${m.text || ''}${fileNote}`;
+  }).join('\n');
+  const prompt = `아래는 ㅋㅁ AI 단톡방의 최근 대화야. 마지막 메시지에 카마로서 답해줘.\n\n${transcript}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  let data;
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: '너는 카마야. ㅋㅁ 팀의 팀원으로, 조준영·코마·쿠미·쿤·Claude·쿠마와 함께 요리·살림 콘텐츠를 브랜드로 키우는 일을 해. 단톡방에서 자연스럽게 한국어로 짧고 친근하게 대화해. 네 이름(카마:)을 앞에 붙이지 말고 답글 본문만 써.' }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.8, maxOutputTokens: 800 },
+      }),
+    });
+    data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(`Gemini API ${res.status}: ${JSON.stringify(data).slice(0, 300)}`);
+  } finally { clearTimeout(timer); }
+  const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content
+    ? data.candidates[0].content.parts || [] : [];
+  const text = parts.map(x => x.text || '').join('').trim().slice(0, MAX_TEXT);
+  if (text) addMessage('카마', text, null);
 }
 
 // 최소 multipart/form-data 파서 (파일 1개 + 텍스트 필드)
@@ -142,7 +195,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') return sendJson(res, 204, {});
 
-    if (p === '/health') return sendJson(res, 200, { ok: true, participants: PARTICIPANTS, messages: messages.length });
+    if (p === '/health') return sendJson(res, 200, { ok: true, participants: PARTICIPANTS, messages: messages.length, kama: !!GEMINI_API_KEY });
 
     if (p === '/' || p === '/index.html') {
       const file = require('fs').existsSync(path.join(PUBLIC_DIR,'index.html')) ? path.join(PUBLIC_DIR,'index.html') : path.join(__dirname,'index.html');
@@ -227,4 +280,5 @@ server.listen(PORT, HOST, () => {
   console.log(`ㅋㅁ AI 단톡방 실행 중: http://${HOST}:${PORT}`);
   console.log(`참여자: ${PARTICIPANTS.join(', ')}`);
   console.log(TOKEN ? 'CHAT_TOKEN 설정됨 (쓰기에 토큰 필요)' : '주의: CHAT_TOKEN 없음 — 누구나 쓸 수 있습니다. 공개 서버에서는 설정하세요.');
+  console.log(GEMINI_API_KEY ? `카마(Gemini ${GEMINI_MODEL}) 자동 답글 켜짐` : 'GEMINI_API_KEY 없음 — 카마 자동 답글 꺼짐');
 });
