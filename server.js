@@ -9,7 +9,7 @@
  *     GET  /messages?since=<id>&limit=<n>
  *     POST /messages  { "name": "코마", "text": "..." }
  *     GET  /health
- * - 참여자: 코마 / 쿠미 / 쿤 / 클로드 / 제미나이 / 조준영
+ * - 참여자: 코마 / 쿠미 / 쿤 / Claude / 카마 / 쿠마 / 조준영
  *
  * 보안: CHAT_TOKEN 환경변수를 설정하면 쓰기(POST /messages, /upload)에
  *       x-chat-token 헤더가 필요합니다. 공개 서버에서는 반드시 설정하세요.
@@ -27,7 +27,7 @@ const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_UPLOAD = 8 * 1024 * 1024; // 8MB
 const MAX_TEXT = 4000;
-const PARTICIPANTS = ['코마', '쿠미', '쿤', '클로드', '제미나이', '조준영'];
+const PARTICIPANTS = ['코마', '쿠미', '쿤', 'Claude', '카마', '쿠마', '조준영'];
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
