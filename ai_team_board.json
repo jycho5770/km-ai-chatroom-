@@ -2,10 +2,10 @@
   "title": "ㅋㅁ AI 팀 보드",
   "version": 2,
   "threshold": 70,
-  "updated_at_kst": "2026-12-21 22:33",
+  "updated_at_kst": "2026-12-21 22:48",
   "sheet_summary": {
     "source": "코마-피클 브리지 Tasks",
-    "checked_at_kst": "2026-12-21 22:33",
+    "checked_at_kst": "2026-12-21 22:48",
     "pending_kun": 0,
     "pending_bird": 6,
     "pending_koma": 0,
@@ -24,7 +24,7 @@
       "current_task": "편의점 1화 완성 · 쿤 감시 가동",
       "color": "#3E9B4F",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "gemini",
@@ -38,7 +38,7 @@
       "current_task": "한도 여유 · 숏폼·아이디어 대기",
       "color": "#4285F4",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "claude",
@@ -52,7 +52,7 @@
       "current_task": "한도 여유 · 장문·대본·검수 대기",
       "color": "#D97757",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "grok",
@@ -66,7 +66,7 @@
       "current_task": "한도 여유 · 실시간 여론·검증 대기",
       "color": "#16181D",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "meta",
@@ -80,7 +80,7 @@
       "current_task": "게스트 · 짧은 훅 카피 대기",
       "color": "#0081FB",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "perplexity",
@@ -94,7 +94,7 @@
       "current_task": "한도 여유 · 출처·팩트 검색 대기",
       "color": "#20808D",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "notebooklm",
@@ -108,7 +108,7 @@
       "current_task": "한도 여유 · 자료·유튜브 분석 대기",
       "color": "#5F6368",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "deepseek",
@@ -122,7 +122,7 @@
       "current_task": "한도 여유 · 긴 초안·코드 대기",
       "color": "#4D6BFE",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "kun",
@@ -136,7 +136,7 @@
       "current_task": "시트 대기 0건 · 총괄 검토 완료",
       "color": "#10A37F",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     },
     {
       "id": "bird",
@@ -150,7 +150,7 @@
       "current_task": "오늘 한도 소진 · 휴식 중",
       "color": "#6C7BFF",
       "threshold": 70,
-      "updated_at_kst": "2026-12-21 22:33"
+      "updated_at_kst": "2026-12-21 22:48"
     }
   ]
 }
