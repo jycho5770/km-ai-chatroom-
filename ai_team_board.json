@@ -2,7 +2,7 @@
   "title": "ㅋㅁ AI 팀 보드",
   "version": 2,
   "threshold": 70,
-  "updated_at_kst": "2026-12-22 06:18",
+  "updated_at_kst": "2026-12-22 06:39",
   "sheet_summary": {
     "source": "코마-피클 브리지 Tasks",
     "checked_at_kst": "2026-12-22 06:18",
@@ -18,14 +18,14 @@
       "badge": "ㅋㅁ",
       "role": "팀장 · 총괄·실행",
       "plan": "무료(리셋)",
-      "usage": null,
+      "usage": 50,
       "active": true,
       "status_dot": "green",
       "current_task": "규칙서 개정 4 배포 · 유튜브 채널 분석",
       "color": "#3E9B4F",
       "threshold": 70,
-      "updated_at_kst": "2026-12-22 06:18",
-      "usage_known": false
+      "updated_at_kst": "2026-12-22 06:39",
+      "usage_known": true
     },
     {
       "id": "gemini",
