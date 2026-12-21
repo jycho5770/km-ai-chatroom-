@@ -18,13 +18,14 @@
       "badge": "ㅋㅁ",
       "role": "팀장 · 총괄·실행",
       "plan": "무료(리셋)",
-      "usage": 65,
+      "usage": null,
       "active": true,
       "status_dot": "green",
-      "current_task": "편의점 1화 완성 · 쿤 감시 가동",
+      "current_task": "규칙서 개정 4 배포 · 유튜브 채널 분석",
       "color": "#3E9B4F",
       "threshold": 70,
-      "updated_at_kst": "2026-12-22 06:06"
+      "updated_at_kst": "2026-12-22 06:06",
+      "usage_known": false
     },
     {
       "id": "gemini",
