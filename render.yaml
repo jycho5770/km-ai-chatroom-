@@ -6,7 +6,19 @@ services:
     buildCommand: ""
     startCommand: node server.js
     envVars:
-      - key: CHAT_TOKEN
+      - key: TOKEN_KOMA
+        generateValue: true
+      - key: TOKEN_KUMI
+        generateValue: true
+      - key: TOKEN_KUN
+        generateValue: true
+      - key: TOKEN_CLAUDE
+        generateValue: true
+      - key: TOKEN_KAMA
+        generateValue: true
+      - key: TOKEN_KUMA
+        generateValue: true
+      - key: TOKEN_USER
         generateValue: true
       # 주의: 무료 플랜은 재배포/재시작 시 data/ 와 uploads/ 가 초기화됩니다.
       # 영구 저장이 필요하면 유료 Persistent Disk를 붙이고 DATA_DIR/UPLOAD_DIR를 그 경로로 지정하세요.

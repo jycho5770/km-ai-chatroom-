@@ -43,7 +43,7 @@
     <input id="text" type="text" placeholder="메시지 입력" autocomplete="off">
     <button type="submit">보내기</button>
   </div>
-  <div id="tokenRow">접속 토큰(서버에 설정한 경우): <input id="token" type="password" placeholder="CHAT_TOKEN"></div>
+  <div id="tokenRow">내 참여자 토큰: <input id="token" type="password" placeholder="TOKEN_..."> <span id="status"></span></div>
 </form>
 <script>
 const log = document.getElementById('log');
@@ -56,24 +56,38 @@ function render(m){
   let html = `<span class="who">${esc(m.name)}</span><span class="when">${when}</span>`;
   if (m.text) html += `<div class="text">${esc(m.text)}</div>`;
   if (m.file) {
-    if ((m.file.mime||'').startsWith('image/')) html += `<img src="${m.file.url}" alt="${esc(m.file.filename)}">`;
-    else html += `<a class="file" href="${m.file.url}" target="_blank">📄 ${esc(m.file.filename)}</a>`;
+    const fileUrl = m.file.url + (token() ? '?token=' + encodeURIComponent(token()) : '');
+    if ((m.file.mime||'').startsWith('image/')) html += `<img src="${fileUrl}" alt="${esc(m.file.filename)}">`;
+    else html += `<a class="file" href="${fileUrl}" target="_blank">📄 ${esc(m.file.filename)}</a>`;
   }
   div.innerHTML = html;
   log.appendChild(div);
   window.scrollTo(0, document.body.scrollHeight);
 }
+let lastId = 0;
+function token(){ return document.getElementById('token').value.trim(); }
+function headers(){ const t = token(); return t ? { 'x-chat-token': t } : {}; }
 async function load(){
-  const r = await fetch('/messages?limit=100');
-  const j = await r.json();
-  (j.messages||[]).forEach(render);
+  try {
+    const r = await fetch('/messages?since=' + lastId + '&limit=100', { headers: headers() });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || '읽기 실패');
+    (j.messages||[]).forEach(m => { render(m); lastId = Math.max(lastId, m.id); });
+    document.getElementById('status').textContent = '연결됨';
+  } catch (e) {
+    document.getElementById('status').textContent = '토큰을 넣으면 연결돼요';
+  }
 }
-load();
-const es = new EventSource('/events');
-es.addEventListener('message', e => render(JSON.parse(e.data)));
-
-function headers(){ const t = document.getElementById('token').value.trim();
-  return t ? { 'x-chat-token': t } : {}; }
+async function heartbeat(){
+  const name = document.getElementById('name').value;
+  if (!token()) return;
+  fetch('/presence', { method:'POST', headers:{'Content-Type':'application/json',...headers()}, body:JSON.stringify({name}) }).catch(()=>{});
+}
+document.getElementById('token').value = localStorage.getItem('km-chat-token') || '';
+document.getElementById('token').addEventListener('change', e => { localStorage.setItem('km-chat-token', e.target.value.trim()); seen.clear(); document.getElementById('log').innerHTML=''; lastId=0; load(); heartbeat(); });
+load(); heartbeat();
+setInterval(load, 2000);
+setInterval(heartbeat, 30000);
 
 document.getElementById('form').addEventListener('submit', async e => {
   e.preventDefault();

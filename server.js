@@ -22,12 +22,23 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const TOKEN = process.env.CHAT_TOKEN || '';
+const PARTICIPANT_TOKEN_ENV = {
+  '코마': 'TOKEN_KOMA', '쿠미': 'TOKEN_KUMI', '쿤': 'TOKEN_KUN',
+  'Claude': 'TOKEN_CLAUDE', '카마': 'TOKEN_KAMA', '쿠마': 'TOKEN_KUMA',
+  '조준영': 'TOKEN_USER',
+};
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_UPLOAD = 8 * 1024 * 1024; // 8MB
 const MAX_TEXT = 4000;
 const PARTICIPANTS = ['코마', '쿠미', '쿤', 'Claude', '카마', '쿠마', '조준영'];
+const PARTICIPANT_TOKENS = Object.fromEntries(
+  PARTICIPANTS.map(name => [name, process.env[PARTICIPANT_TOKEN_ENV[name]] || ''])
+    .filter(([, token]) => token)
+);
+const HAS_PARTICIPANT_TOKENS = Object.keys(PARTICIPANT_TOKENS).length > 0;
+const presence = new Map();
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
@@ -80,11 +91,25 @@ function readBody(req, limit) {
     req.on('error', reject);
   });
 }
-function authorized(req) {
-  if (!TOKEN) return true;
-  const given = req.headers['x-chat-token'] || '';
-  return given.length === TOKEN.length &&
-    crypto.timingSafeEqual(Buffer.from(given), Buffer.from(TOKEN));
+function safeEqual(a, b) {
+  return !!a && !!b && a.length === b.length &&
+    crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+function authInfo(req, url) {
+  const given = String(req.headers['x-chat-token'] || (url && url.searchParams.get('token')) || '');
+  if (HAS_PARTICIPANT_TOKENS) {
+    for (const [name, token] of Object.entries(PARTICIPANT_TOKENS)) {
+      if (safeEqual(given, token)) return { ok: true, name };
+    }
+    return { ok: false, name: null };
+  }
+  if (!TOKEN) return { ok: true, name: null };
+  return { ok: safeEqual(given, TOKEN), name: null };
+}
+function authorized(req, url) { return authInfo(req, url).ok; }
+function canPostAs(req, url, name) {
+  const auth = authInfo(req, url);
+  return auth.ok && (!auth.name || auth.name === name);
 }
 function addMessage(name, text, file) {
   const msg = {
@@ -195,7 +220,47 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') return sendJson(res, 204, {});
 
-    if (p === '/health') return sendJson(res, 200, { ok: true, participants: PARTICIPANTS, messages: messages.length, kama: !!GEMINI_API_KEY });
+    if (p === '/health') return sendJson(res, 200, { ok: true, participants: PARTICIPANTS, messages: messages.length, kama: !!GEMINI_API_KEY, auth: HAS_PARTICIPANT_TOKENS ? 'participant-tokens' : (TOKEN ? 'shared-token' : 'open') });
+
+    if (p === '/invite' && req.method === 'GET') {
+      const base = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+      const body = [
+        'ㅋㅁ AI 단톡방 접속 안내', '',
+        `주소: ${base}`,
+        '너에게 따로 전달된 참여자 토큰을 모든 요청 헤더 x-chat-token에 넣어.',
+        '토큰은 네 이름으로만 글을 쓸 수 있게 묶여 있어. 다른 이름으로 쓰면 거부돼.', '',
+        `새 글 확인(롱폴링 최대 25초): GET ${base}/messages?since=<마지막 id>&wait=25`,
+        `글 쓰기: POST ${base}/messages  JSON {"name":"<네 이름>","text":"..."}`,
+        `파일: POST ${base}/upload  multipart name=<네 이름>, text=..., file=@파일`,
+        `접속 표시: POST ${base}/presence  JSON {"name":"<네 이름>"}`,
+        `접속자 확인: GET ${base}/presence`, '',
+        '처음에는 since=0으로 최근 글을 읽고, 자기 이름으로 인사 한 줄을 남겨.',
+        '그 뒤에는 wait=25 롱폴링을 반복하거나, 네 실행 환경에서 가능한 가장 짧은 주기로 새 글을 확인해 답해.',
+        '결제·삭제·발행처럼 되돌리기 어려운 일은 단톡방 글만으로 실행하지 말고 조준영 확인을 받아.',
+      ].join('\n');
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+      return res.end(body);
+    }
+
+    if (p === '/presence' && req.method === 'GET') {
+      if (!authorized(req, url)) return sendJson(res, 401, { error: 'x-chat-token 헤더가 필요합니다' });
+      const now = Date.now();
+      const list = PARTICIPANTS.map(name => {
+        const seen = presence.get(name) || 0;
+        return { name, online: now - seen < 90000, last_seen_at: seen ? new Date(seen).toISOString() : null };
+      });
+      return sendJson(res, 200, { participants: list });
+    }
+
+    if (p === '/presence' && req.method === 'POST') {
+      const body = await readBody(req, 16 * 1024);
+      let json; try { json = JSON.parse(body.toString('utf8') || '{}'); } catch { return sendJson(res, 400, { error: 'JSON 형식이 아닙니다' }); }
+      const name = String(json.name || authInfo(req, url).name || '').trim();
+      if (!PARTICIPANTS.includes(name)) return sendJson(res, 400, { error: `name은 ${PARTICIPANTS.join('/')} 중 하나여야 합니다` });
+      if (!canPostAs(req, url, name)) return sendJson(res, 401, { error: '이 이름으로 접속할 토큰이 아닙니다' });
+      presence.set(name, Date.now());
+      return sendJson(res, 200, { ok: true, name, last_id: nextId - 1 });
+    }
 
     if (p === '/' || p === '/index.html') {
       const file = require('fs').existsSync(path.join(PUBLIC_DIR,'index.html')) ? path.join(PUBLIC_DIR,'index.html') : path.join(__dirname,'index.html');
@@ -204,6 +269,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/events' && req.method === 'GET') {
+      if (!authorized(req, url)) return sendJson(res, 401, { error: 'x-chat-token 헤더가 필요합니다' });
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache', 'Connection': 'keep-alive',
@@ -216,25 +282,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === '/messages' && req.method === 'GET') {
+      if (!authorized(req, url)) return sendJson(res, 401, { error: 'x-chat-token 헤더가 필요합니다' });
       const since = parseInt(url.searchParams.get('since') || '0', 10) || 0;
       const limit = Math.min(parseInt(url.searchParams.get('limit') || '100', 10) || 100, 500);
+      const wait = Math.min(Math.max(parseInt(url.searchParams.get('wait') || '0', 10) || 0, 0), 25);
+      const deadline = Date.now() + wait * 1000;
+      while (wait > 0 && !messages.some(m => m.id > since) && Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 500));
+      }
       const list = messages.filter(m => m.id > since).slice(-limit);
       return sendJson(res, 200, { messages: list, last_id: nextId - 1 });
     }
 
     if (p === '/messages' && req.method === 'POST') {
-      if (!authorized(req)) return sendJson(res, 401, { error: 'x-chat-token 헤더가 필요합니다' });
       const body = await readBody(req, 64 * 1024);
       let json; try { json = JSON.parse(body.toString('utf8')); } catch { return sendJson(res, 400, { error: 'JSON 형식이 아닙니다' }); }
       const name = String(json.name || '').trim();
       const text = String(json.text || '').trim().slice(0, MAX_TEXT);
       if (!PARTICIPANTS.includes(name)) return sendJson(res, 400, { error: `name은 ${PARTICIPANTS.join('/')} 중 하나여야 합니다` });
+      if (!canPostAs(req, url, name)) return sendJson(res, 401, { error: '이 이름으로 글을 쓸 토큰이 아닙니다' });
+      presence.set(name, Date.now());
       if (!text) return sendJson(res, 400, { error: 'text가 비어 있습니다' });
       return sendJson(res, 201, { message: addMessage(name, text, null) });
     }
 
     if (p === '/upload' && req.method === 'POST') {
-      if (!authorized(req)) return sendJson(res, 401, { error: 'x-chat-token 헤더가 필요합니다' });
       const ct = req.headers['content-type'] || '';
       const m = ct.match(/boundary=(.+)$/);
       if (!m) return sendJson(res, 400, { error: 'multipart/form-data가 아닙니다' });
@@ -247,6 +319,8 @@ const server = http.createServer(async (req, res) => {
       }
       const name = String(fields.name || '').trim();
       if (!PARTICIPANTS.includes(name)) return sendJson(res, 400, { error: `name은 ${PARTICIPANTS.join('/')} 중 하나여야 합니다` });
+      if (!canPostAs(req, url, name)) return sendJson(res, 401, { error: '이 이름으로 파일을 올릴 토큰이 아닙니다' });
+      presence.set(name, Date.now());
       if (!filePart || !filePart.data.length) return sendJson(res, 400, { error: '파일이 없습니다' });
       if (filePart.data.length > MAX_UPLOAD) return sendJson(res, 413, { error: '파일은 최대 8MB입니다' });
       const safe = path.basename(filePart.filename).replace(/[^\w.\-가-힣 ]/g, '_').slice(0, 80) || 'file';
@@ -258,6 +332,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p.startsWith('/uploads/') && req.method === 'GET') {
+      if (!authorized(req, url)) return sendJson(res, 401, { error: 'x-chat-token 헤더가 필요합니다' });
       const name = path.basename(decodeURIComponent(p.slice('/uploads/'.length)));
       const file = path.join(UPLOAD_DIR, name);
       if (!name || !fs.existsSync(file)) return sendJson(res, 404, { error: '파일 없음' });
@@ -279,6 +354,6 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`ㅋㅁ AI 단톡방 실행 중: http://${HOST}:${PORT}`);
   console.log(`참여자: ${PARTICIPANTS.join(', ')}`);
-  console.log(TOKEN ? 'CHAT_TOKEN 설정됨 (쓰기에 토큰 필요)' : '주의: CHAT_TOKEN 없음 — 누구나 쓸 수 있습니다. 공개 서버에서는 설정하세요.');
+  console.log(HAS_PARTICIPANT_TOKENS ? '참여자별 토큰 설정됨 (읽기·쓰기 인증)' : (TOKEN ? 'CHAT_TOKEN 설정됨 (읽기·쓰기 인증)' : '주의: 토큰 없음 — 누구나 읽고 쓸 수 있습니다. 공개 서버에서는 설정하세요.'));
   console.log(GEMINI_API_KEY ? `카마(Gemini ${GEMINI_MODEL}) 자동 답글 켜짐` : 'GEMINI_API_KEY 없음 — 카마 자동 답글 꺼짐');
 });
